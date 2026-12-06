@@ -250,24 +250,33 @@ async function cardList(c){
   if(!lists[file])lists[file]=fetch(LIST_URL+file).then(r=>r.ok?r.text():null).then(t=>t?parseCsv(t):null).catch(()=>null);
   return lists[file];
 }
+let searchErr='',lastMiss='';
 async function searchTrack(m){
   const clean=t=>t.replace(/\s*[([].*?[)\]]/g,'').replace(/\s+-\s+.*$/,'').trim();
   const T=clean(m.t),A=m.a.split(/,| feat\.?| ft\.| & | x | and /i)[0].trim();
   const bad=/\b(live|remix|karaoke|instrumental|cover|acoustic|re-?record(ed)?|sped up|slowed|tribute|made famous)\b/i;
   let best=null;
   for(const q of [`track:${T} artist:${A}`,`${T} ${A}`]){
-    const r=await api('GET','/search?'+new URLSearchParams({q,type:'track',limit:'10',market:'from_token'}));
-    for(const it of (r.json&&r.json.tracks&&r.json.tracks.items)||[]){
-      let sc=0;const nm=norm(it.name),arts=norm(it.artists.map(a=>a.name).join(' '));
+    let r=null;
+    for(const extra of [{limit:'10',market:'from_token'},{limit:'5'},{}]){
+      r=await api('GET','/search?'+new URLSearchParams(Object.assign({q,type:'track'},extra)));
+      if(r.status===200)break;
+    }
+    searchErr=r.status===200?'':'Spotify-zoeken gaf fout '+r.status+(r.json&&r.json.error?': '+(r.json.error.message||r.json.error):'');
+    const items=(r.json&&r.json.tracks&&r.json.tracks.items)||[];
+    if(r.status===200&&!items.length)searchErr='Spotify vond 0 resultaten';
+    for(const it of items){if(!it||!it.name)continue;
+      let sc=0;const nm=norm(it.name),arts=norm((it.artists||[]).map(a=>a.name).join(' '));
       if(nm===norm(T))sc+=4;else if(nm.startsWith(norm(T))||norm(T).startsWith(nm))sc+=3;
       if(arts.includes(norm(A))||norm(A).split(' ').some(w=>w.length>3&&arts.includes(w)))sc+=3;
-      if(bad.test(it.name)||bad.test(it.album.name))sc-=4;
-      const y=parseInt(it.album.release_date,10);if(m.y&&y){const d=Math.abs(y-m.y);sc+=d===0?2:d<=1?1:d>10?-1:0}
+      if(bad.test(it.name)||bad.test((it.album&&it.album.name)||''))sc-=4;
+      const y=parseInt(it.album&&it.album.release_date,10);if(m.y&&y){const d=Math.abs(y-m.y);sc+=d===0?2:d<=1?1:d>10?-1:0}
       sc+=(it.popularity||0)/100;
       if(!best||sc>best.sc)best={sc,id:it.id};
     }
     if(best&&best.sc>=6)break;
   }
+  if(best&&best.sc<4&&!searchErr)searchErr='beste treffer leek niet op de kaart (score '+best.sc.toFixed(1)+')';
   return best&&best.sc>=4?best.id:null;
 }
 async function viaList(c){
@@ -278,7 +287,7 @@ async function viaList(c){
   if(cardmap[key]){meta[cardmap[key]]=m;return cardmap[key]}
   status('Kaart opzoeken…','Kaart '+String(c.num).padStart(5,'0'));
   const id=await searchTrack(m);
-  if(!id)return{err:'Kon dit nummer niet vinden op Spotify'};
+  if(!id){lastMiss=`${m.t} — ${m.a} (${m.y||'?'}) · niet gevonden op Spotify`;$('#answer').textContent=lastMiss;$('#spoil').open=false;return{err:'Kon dit nummer niet vinden op Spotify',sub:(searchErr||'onbekende reden')+'. Titel staat onder "Antwoord tonen".'}}
   cardmap[key]=id;ls.set('cardmap',cardmap);meta[id]=m;return id;
 }
 function resolve(c){
@@ -351,7 +360,7 @@ async function devices(){let r;try{r=await api('GET','/me/player/devices')}catch
   devErr=r.status===200?'':'Spotify gaf fout '+r.status+(r.json&&r.json.error?': '+(r.json.error.message||r.json.error):'');return(r.json&&r.json.devices)||[]}
 async function play(id,label){
   const g=++gen;
-  cur={id,label,start:0};
+  cur={id,label,start:0};lastMiss='';
   $('#answer').textContent='Nog verborgen. Klap open om te laden…';$('#spoil').open=false;
   status('Refrein zoeken…',label);
   const start=await chorusStart(id);if(g!==gen)return;
@@ -427,7 +436,7 @@ async function onCode(txt){
     if(id&&id.pick)id=await askEdition(id.pick,id.key,c);
     if(!c.direct&&(!id||id.err))id=await viaList(c);
     if(!id){status('Geannuleerd','Scan opnieuw.');return}
-    if(id.err){status(id.err,'Controleer de database in ⚙.',true);return}
+    if(id.err){status(id.err,id.sub||'Controleer de kaart of probeer opnieuw.',true);return}
     await play(id,c.direct?'Spotify-link':'Kaart '+String(c.num).padStart(5,'0'));
   }finally{busy=false}
 }
@@ -486,7 +495,9 @@ $('#sheet').addEventListener('change',e=>{
 });
 $('#sheet').addEventListener('click',e=>{if(e.target.id==='sheet')$('#sheet').classList.remove('open')});
 $('#spoil').addEventListener('toggle',async()=>{
-  if(!$('#spoil').open||!cur)return;
+  if(!$('#spoil').open)return;
+  if(lastMiss){$('#answer').textContent=lastMiss;return}
+  if(!cur)return;
   const t=await trackInfo(cur.id);
   const m=meta[cur.id];
   $('#answer').textContent=m?`${m.t} — ${m.a} (${m.y||'?'})`+(t?` · Spotify speelt: ${t.name} — ${t.artists.map(a=>a.name).join(', ')}`:''):t?`${t.name} — ${t.artists.map(a=>a.name).join(', ')} (Spotify: ${String(t.album.release_date||'').slice(0,4)}; de kaart is leidend)`:'Kon het antwoord niet ophalen.';
