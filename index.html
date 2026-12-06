@@ -202,14 +202,24 @@ function indexDb(json){
   return out;
 }
 const setLabel=s=>{const pick=s.meta.filter(m=>/name|title|sku|lang|edition|country/i.test(m.split('=')[0])).map(m=>m.split('=').slice(1).join('='));return(pick.length?[...new Set(pick)].join(' · '):s.meta.slice(-3).join(' · '))+' ('+Object.keys(s.map).length+' kaarten)'};
+let dbErr='',dbBusy=false;
+const idb=(mode,fn)=>new Promise((res,rej)=>{try{const o=indexedDB.open('refrein',1);o.onupgradeneeded=()=>o.result.createObjectStore('kv');o.onerror=()=>rej(o.error);o.onsuccess=()=>{const t=o.result.transaction('kv',mode);const q=fn(t.objectStore('kv'));t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error)}}catch(e){rej(e)}});
+const dbGet=()=>idb('readonly',st=>st.get('db')).catch(()=>ls.get('db',null));
+const dbPut=v=>idb('readwrite',st=>st.put(v,'db')).catch(()=>ls.set('db',v));
 async function loadDb(force){
-  if(!force){const c=ls.get('db',null);if(c&&c.length){sets=c;dbInfo();return}}
-  $('#dbInfo').textContent='Database laden…';
-  try{const r=await fetch(DB_URL,{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);useDb(await r.json())}
-  catch(e){sets=sets||null;$('#dbInfo').textContent='Kon de database niet laden ('+e.message+'). Gebruik de bestandsknop hieronder.';if(!sets)status('Kaartendatabase ontbreekt','Open de instellingen (⚙) om hem te laden.',true)}
+  if(!force){const c=await dbGet();if(c&&c.length){sets=c;dbInfo();return}}
+  dbBusy=true;dbErr='';dbInfo();
+  try{
+    const r=await fetch(DB_URL,{cache:'no-store'});
+    if(!r.ok)throw new Error('server antwoordde met HTTP '+r.status);
+    useDb(await r.json());
+  }catch(e){
+    dbErr=(e instanceof TypeError?'de browser blokkeert het ophalen bij Jumbo ('+e.message+')':e.message);
+    if(!sets)status('Kaartendatabase ontbreekt','Open ⚙ en laad het bestand handmatig.',true);
+  }finally{dbBusy=false;dbInfo()}
 }
-function useDb(json){const s=indexDb(json);if(!s.length){toast('Geen kaarten gevonden in dit bestand');return}sets=s;if(!ls.set('db',s))console.warn('db te groot voor opslag');dbInfo();toast('Database geladen: '+s.length+' edities')}
-function dbInfo(){$('#dbInfo').textContent=sets?`${sets.length} edities, ${sets.reduce((a,s)=>a+Object.keys(s.map).length,0)} kaarten.`:'Niet geladen.'}
+function useDb(json){const s=indexDb(json);if(!s.length){dbErr='geen kaarten gevonden in dit bestand';dbInfo();toast('Geen kaarten gevonden in dit bestand');return}sets=s;dbErr='';dbPut(s);dbInfo();toast('Database geladen: '+s.length+' edities');status('Scan een kaart','Database is klaar.')}
+function dbInfo(){$('#dbInfo').textContent=dbBusy?'Database laden…':sets?`${sets.length} edities, ${sets.reduce((a,s)=>a+Object.keys(s.map).length,0)} kaarten.`:'Niet geladen'+(dbErr?': '+dbErr+'.':'.')+' Tik op "Opnieuw laden" of gebruik de bestandsknop.'}
 
 /* ---------- QR parsing & lookup ---------- */
 function parseCode(raw){
@@ -285,7 +295,9 @@ async function chorusStart(id){
 
 /* ---------- playback ---------- */
 let cur=null,gen=0,state={playing:false,pos:0,dur:0,at:0},fadeTarget=null;
-async function devices(){const r=await api('GET','/me/player/devices');return(r.json&&r.json.devices)||[]}
+let devErr='';
+async function devices(){let r;try{r=await api('GET','/me/player/devices')}catch(e){devErr='Spotify niet bereikbaar ('+e.message+')';return[]}
+  devErr=r.status===200?'':'Spotify gaf fout '+r.status+(r.json&&r.json.error?': '+(r.json.error.message||r.json.error):'');return(r.json&&r.json.devices)||[]}
 async function play(id,label){
   const g=++gen;
   cur={id,label,start:0};
@@ -372,14 +384,14 @@ async function onCode(txt){
 async function renderDevices(){
   $('#devices').innerHTML='<span class="sm">Laden…</span>';
   const ds=await devices();
-  if(!ds.length){$('#devices').innerHTML='<span class="sm">Geen apparaten gevonden.</span>';return}
+  if(!ds.length){$('#devices').innerHTML=devErr?`<span class="sm" style="color:var(--coral)">${esc(devErr)}</span>`:'<span class="sm">Geen apparaten gevonden. Open Spotify op je telefoon, start een nummer, kom binnen een minuut terug en tik op verversen.</span>';return}
   $('#devices').innerHTML=ds.map(d=>`<label class="opt"><input type="radio" name="dev" value="${esc(d.id)}" ${d.id===cfg.device||(!cfg.device&&d.is_active)?'checked':''}><span>${esc(d.name)} <small class="sm">${esc(d.type)}${d.is_active?' · actief':''}${d.supports_volume===false?' · geen volumeregeling':''}</small></span></label>`).join('');
 }
 async function openSettings(){
   $('#sheet').classList.add('open');
   document.querySelector(`input[name=mode][value=${cfg.mode}]`).checked=true;$('#fade').checked=cfg.fade;
   $('#dbLink').href=DB_URL;dbInfo();
-  const me=await api('GET','/me');$('#acct').textContent=me.json&&me.json.display_name?'Ingelogd als '+me.json.display_name+(me.json.product?' ('+me.json.product+')':''):'Ingelogd.';
+  const me=await api('GET','/me');$('#acct').textContent=me.status!==200?'Spotify gaf fout '+me.status+(me.json&&me.json.error?': '+(me.json.error.message||me.json.error):''):me.json&&me.json.display_name?'Ingelogd als '+me.json.display_name+(me.json.product?' ('+me.json.product+')':''):'Ingelogd.';
   renderDevices();
 }
 function show(){
