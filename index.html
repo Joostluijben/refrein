@@ -97,6 +97,7 @@ ol{margin:0;padding-left:22px;display:grid;gap:6px}
     <div class="ctl"><button id="back10" aria-label="10 seconden terug">−10 s</button><button id="pp" class="pri big" aria-label="Pauze of verder">▶</button><button id="fwd10" aria-label="10 seconden vooruit">+10 s</button></div>
     <div class="ctl2"><button id="toChorus">↺ Refrein</button><button id="toStart">⏮ Begin</button><button id="pin" title="Onthoud de huidige plek als refrein voor dit nummer">📌 Refrein is hier</button></div>
     <details id="spoil"><summary>Antwoord tonen (spoiler)</summary><p id="answer" class="sm">Nog niets gescand.</p></details>
+    <p class="sm" id="preMain" hidden style="text-align:center;margin:0"></p>
     <details><summary>Code handmatig invoeren</summary><form class="manual" id="manual"><input type="text" id="code" placeholder="bijv. www.hitstergame.com/nl/00180" autocomplete="off"><button>Speel</button></form></details>
   </section>
 </div>
@@ -110,11 +111,17 @@ ol{margin:0;padding-left:22px;display:grid;gap:6px}
     <label class="opt"><input type="radio" name="mode" value="auto"><span>Bij het refrein (automatisch geschat)</span></label>
     <label class="opt"><input type="radio" name="mode" value="begin"><span>Vanaf het begin</span></label>
     <label class="opt"><input type="checkbox" id="fade"><span>Volume laten aanzwellen<br><small class="sm">Werkt alleen op apparaten waarvan Spotify het volume mag regelen.</small></span></label></div>
-  <div class="sec"><h3>Kaartendatabase</h3><span class="sm" id="dbInfo">–</span>
-    <div class="row"><button id="dbReload">Opnieuw laden</button><button id="edReset">Edities opnieuw kiezen</button></div>
-    <span class="sm">Lukt het laden niet? Open <a id="dbLink" target="_blank" rel="noopener">de database</a>, bewaar het bestand en kies het hier: <input type="file" id="dbFile" accept=".json,application/json"></span></div>
+  <div class="sec"><h3>Kaarten</h3><span class="sm" id="preInfo">–</span>
+    <div class="groove" id="preBar"><i style="width:0"></i></div></div>
   <div class="sec"><h3>Spotify</h3><span class="sm" id="acct">–</span>
-    <div class="row"><button id="pinReset">Opgeslagen refreinen wissen</button><button id="logout">Uitloggen</button></div></div>
+    <div class="row"><button id="logout">Uitloggen</button></div></div>
+  <details><summary>Geavanceerd</summary><div class="sec" style="margin-top:10px">
+    <h3>Jumbo-database</h3><span class="sm" id="dbInfo">–</span>
+    <span class="sm">Alleen nodig voor uitbreidingen. Je kunt het bestand ook zelf openen via <a id="dbLink" target="_blank" rel="noopener">deze link</a>, bewaren en hier kiezen: <input type="file" id="dbFile"></span>
+    <div class="row"><button id="dbReload">Database opnieuw laden</button><button id="edReset">Edities opnieuw kiezen</button></div>
+    <h3>Opgeslagen gegevens</h3>
+    <div class="row"><button id="pinReset">Mijn refreinplekken wissen</button><button id="mapReset">Kaarten opnieuw opzoeken</button></div>
+  </div></details>
 </div></div>
 
 <div class="sheet" id="edSheet" role="dialog" aria-modal="true" aria-labelledby="edTitle"><div class="in">
@@ -215,11 +222,10 @@ async function loadDb(force){
     useDb(await r.json());
   }catch(e){
     dbErr=(e instanceof TypeError?'de browser blokkeert het ophalen bij Jumbo ('+e.message+')':e.message);
-    if(!sets)status('Scan een kaart','Jumbo-database niet bereikbaar: ik zoek kaarten op via de openbare kaartlijst en Spotify.');
   }finally{dbBusy=false;dbInfo()}
 }
 function useDb(json){const s=indexDb(json);if(!s.length){dbErr='geen kaarten gevonden in dit bestand';dbInfo();toast('Geen kaarten gevonden in dit bestand');return}sets=s;dbErr='';dbPut(s);dbInfo();toast('Database geladen: '+s.length+' edities');status('Scan een kaart','Database is klaar.')}
-function dbInfo(){$('#dbInfo').textContent=dbBusy?'Database laden…':sets?`Jumbo-database: ${sets.length} edities, ${sets.reduce((a,s)=>a+Object.keys(s.map).length,0)} kaarten.`:'Geen probleem: kaarten worden opgezocht via de openbare kaartlijst (Nederlands basisspel, kaarten 1–308) en Spotify. De Jumbo-database is niet bereikbaar'+(dbErr?' ('+dbErr+')':'')+'; die is alleen nodig voor uitbreidingen.'}
+function dbInfo(){$('#dbInfo').textContent=dbBusy?'Database laden…':sets?`Jumbo-database: ${sets.length} edities, ${sets.reduce((a,s)=>a+Object.keys(s.map).length,0)} kaarten.`:'Niet geladen'+(dbErr?' ('+dbErr+')':'')+'. Het basisspel werkt zonder.'}
 
 /* ---------- QR parsing & lookup ---------- */
 function parseCode(raw){
@@ -278,6 +284,39 @@ async function searchTrack(m){
   }
   if(best&&best.sc<4&&!searchErr)searchErr='beste treffer leek niet op de kaart (score '+best.sc.toFixed(1)+')';
   return best&&best.sc>=4?best.id:null;
+}
+/* prepare all cards of the Dutch base set in the background */
+const pre={running:false,done:0,total:0,fail:0,note:''};
+function preInfo(){
+  const el=$('#preInfo');if(!el)return;
+  const pct=pre.total?pre.done/pre.total*100:0;
+  $('#preBar i').style.width=pct+'%';
+  el.textContent=!pre.total?'Nederlands basisspel: nog niet voorbereid.'
+    :pre.running?`Kaarten voorbereiden: ${pre.done} van ${pre.total}. Scannen kan gewoon tussendoor.`
+    :`Nederlands basisspel: ${pre.done-pre.fail} van ${pre.total} kaarten klaar${pre.fail?`, ${pre.fail} niet gevonden op Spotify (die zoek ik bij het scannen opnieuw)`:''}.${pre.note?' '+pre.note:''}`;
+  const m=$('#preMain');if(m){m.hidden=!pre.running;m.textContent=`Kaarten voorbereiden… ${pre.done}/${pre.total}`}
+}
+async function prefetch(){
+  if(pre.running||!tok)return;
+  const l=await cardList({lang:'nl',sku:null});if(!l)return;
+  const nums=Object.keys(l).map(Number).sort((a,b)=>a-b);
+  Object.assign(pre,{running:true,done:0,total:nums.length,fail:0,note:''});preInfo();
+  let errRun=0;
+  for(const n of nums){
+    while(busy)await sleep(400);
+    if(!tok){pre.note='Gestopt: niet ingelogd.';break}
+    const key='nl/basis/'+n;let id=cardmap[key];
+    if(!id){
+      id=await searchTrack(l[n]);
+      if(id){cardmap[key]=id;ls.set('cardmap',cardmap);errRun=0}
+      else{pre.fail++;if(/^Spotify-zoeken gaf fout/.test(searchErr))errRun++}
+      await sleep(250);
+    }
+    if(id&&cfg.mode!=='begin'&&pins[id]==null&&est[id]==null){await chorusStart(id);await sleep(150)}
+    pre.done++;preInfo();
+    if(errRun>=5){pre.note='Gestopt na herhaalde Spotify-fouten; probeer later opnieuw.';break}
+  }
+  pre.running=false;preInfo();
 }
 async function viaList(c){
   const key=c.lang+'/'+(c.sku||'basis')+'/'+c.num;
@@ -463,6 +502,7 @@ async function renderDevices(){
   $('#devices').innerHTML=ds.map(d=>`<label class="opt"><input type="radio" name="dev" value="${esc(d.id)}" ${d.id===cfg.device||(!cfg.device&&d.is_active)?'checked':''}><span>${esc(d.name)} <small class="sm">${esc(d.type)}${d.is_active?' · actief':''}${d.supports_volume===false?' · geen volumeregeling':''}</small></span></label>`).join('');
 }
 async function openSettings(){
+  preInfo();
   $('#sheet').classList.add('open');
   document.querySelector(`input[name=mode][value=${cfg.mode}]`).checked=true;$('#fade').checked=cfg.fade;
   $('#dbLink').href=DB_URL;dbInfo();
@@ -488,6 +528,7 @@ document.addEventListener('click',async e=>{
     case 'refreshDev':renderDevices();break;
     case 'dbReload':loadDb(true);break;
     case 'edReset':cfg.prefs={};saveCfg();toast('Bij de volgende kaart vraag ik de editie opnieuw');break;
+    case 'mapReset':for(const k in cardmap)delete cardmap[k];ls.set('cardmap',cardmap);for(const k in est)delete est[k];ls.set('est',est);toast('Ik zoek alle kaarten opnieuw op');prefetch();break;
     case 'pinReset':for(const k in pins)delete pins[k];ls.set('pins',pins);toast('Opgeslagen refreinen gewist');break;
     case 'logout':tok=null;ls.set('tok',null);$('#sheet').classList.remove('open');show();break;
     case 'pp':if(!cur)return toast('Scan eerst een kaart');if(state.playing){await api('PUT','/me/player/pause'+devq());state.pos=nowPos();state.playing=false}else{await api('PUT','/me/player/play'+devq());state.playing=true;state.at=Date.now()}paint();break;
@@ -520,7 +561,7 @@ $('#manual').addEventListener('submit',e=>{e.preventDefault();lastCode='';onCode
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&stream)navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{})});
 window.__refrein={parseCode,chorusFromLrc,indexDb,onCode};
 
-(async()=>{await handleRedirect();show();if(cfg.cid&&tok){loadDb(false)}})();
+(async()=>{await handleRedirect();show();if(cfg.cid&&tok){loadDb(false);setTimeout(prefetch,1500)}})();
 }
 </script>
 </body>
