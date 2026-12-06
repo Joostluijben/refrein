@@ -219,7 +219,7 @@ async function loadDb(force){
   }finally{dbBusy=false;dbInfo()}
 }
 function useDb(json){const s=indexDb(json);if(!s.length){dbErr='geen kaarten gevonden in dit bestand';dbInfo();toast('Geen kaarten gevonden in dit bestand');return}sets=s;dbErr='';dbPut(s);dbInfo();toast('Database geladen: '+s.length+' edities');status('Scan een kaart','Database is klaar.')}
-function dbInfo(){$('#dbInfo').textContent=dbBusy?'Database laden…':sets?`${sets.length} edities, ${sets.reduce((a,s)=>a+Object.keys(s.map).length,0)} kaarten.`:'Niet geladen'+(dbErr?': '+dbErr+'.':'.')+' Tik op "Opnieuw laden" of gebruik de bestandsknop.'}
+function dbInfo(){$('#dbInfo').textContent=dbBusy?'Database laden…':sets?`Jumbo-database: ${sets.length} edities, ${sets.reduce((a,s)=>a+Object.keys(s.map).length,0)} kaarten.`:'Geen probleem: kaarten worden opgezocht via de openbare kaartlijst (Nederlands basisspel, kaarten 1–308) en Spotify. De Jumbo-database is niet bereikbaar'+(dbErr?' ('+dbErr+')':'')+'; die is alleen nodig voor uitbreidingen.'}
 
 /* ---------- QR parsing & lookup ---------- */
 function parseCode(raw){
