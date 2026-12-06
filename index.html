@@ -215,7 +215,7 @@ async function loadDb(force){
     useDb(await r.json());
   }catch(e){
     dbErr=(e instanceof TypeError?'de browser blokkeert het ophalen bij Jumbo ('+e.message+')':e.message);
-    if(!sets)status('Kaartendatabase ontbreekt','Open ⚙ en laad het bestand handmatig.',true);
+    if(!sets)status('Scan een kaart','Jumbo-database niet bereikbaar: ik zoek kaarten op via de openbare kaartlijst en Spotify.');
   }finally{dbBusy=false;dbInfo()}
 }
 function useDb(json){const s=indexDb(json);if(!s.length){dbErr='geen kaarten gevonden in dit bestand';dbInfo();toast('Geen kaarten gevonden in dit bestand');return}sets=s;dbErr='';dbPut(s);dbInfo();toast('Database geladen: '+s.length+' edities');status('Scan een kaart','Database is klaar.')}
@@ -230,6 +230,57 @@ function parseCode(raw){
   return null;
 }
 let pendingPick=null;
+/* fallback: public card lists (SongSeeker, MIT) + Spotify search */
+const LIST_URL='https://raw.githubusercontent.com/andygruber/songseeker-hitster-playlists/main/';
+const lists={},cardmap=ls.get('cardmap',{}),meta={};
+function parseCsv(txt){
+  const rows=[];let row=[],f='',q=false;
+  for(let i=0;i<txt.length;i++){const ch=txt[i];
+    if(q){if(ch==='"'){if(txt[i+1]==='"'){f+='"';i++}else q=false}else f+=ch}
+    else if(ch==='"')q=true;else if(ch===','){row.push(f);f=''}else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&txt[i+1]==='\n')i++;row.push(f);rows.push(row);row=[];f=''}else f+=ch}
+  if(f||row.length){row.push(f);rows.push(row)}
+  const h=rows.shift().map(x=>x.trim().toLowerCase());
+  const ix=k=>h.findIndex(x=>x.replace(/[^a-z]/g,'').startsWith(k));
+  const iC=ix('card'),iA=ix('artist'),iT=ix('title'),iY=ix('year');
+  const out={};for(const r of rows){const n=parseInt(r[iC],10);if(n>=0&&r[iT])out[n]={a:(r[iA]||'').trim(),t:r[iT].trim(),y:parseInt(r[iY],10)||null}}
+  return out;
+}
+async function cardList(c){
+  const file='hitster-'+c.lang+(c.sku?'-'+c.sku:'')+'.csv';
+  if(!lists[file])lists[file]=fetch(LIST_URL+file).then(r=>r.ok?r.text():null).then(t=>t?parseCsv(t):null).catch(()=>null);
+  return lists[file];
+}
+async function searchTrack(m){
+  const clean=t=>t.replace(/\s*[([].*?[)\]]/g,'').replace(/\s+-\s+.*$/,'').trim();
+  const T=clean(m.t),A=m.a.split(/,| feat\.?| ft\.| & | x | and /i)[0].trim();
+  const bad=/\b(live|remix|karaoke|instrumental|cover|acoustic|re-?record(ed)?|sped up|slowed|tribute|made famous)\b/i;
+  let best=null;
+  for(const q of [`track:${T} artist:${A}`,`${T} ${A}`]){
+    const r=await api('GET','/search?'+new URLSearchParams({q,type:'track',limit:'10',market:'from_token'}));
+    for(const it of (r.json&&r.json.tracks&&r.json.tracks.items)||[]){
+      let sc=0;const nm=norm(it.name),arts=norm(it.artists.map(a=>a.name).join(' '));
+      if(nm===norm(T))sc+=4;else if(nm.startsWith(norm(T))||norm(T).startsWith(nm))sc+=3;
+      if(arts.includes(norm(A))||norm(A).split(' ').some(w=>w.length>3&&arts.includes(w)))sc+=3;
+      if(bad.test(it.name)||bad.test(it.album.name))sc-=4;
+      const y=parseInt(it.album.release_date,10);if(m.y&&y){const d=Math.abs(y-m.y);sc+=d===0?2:d<=1?1:d>10?-1:0}
+      sc+=(it.popularity||0)/100;
+      if(!best||sc>best.sc)best={sc,id:it.id};
+    }
+    if(best&&best.sc>=6)break;
+  }
+  return best&&best.sc>=4?best.id:null;
+}
+async function viaList(c){
+  const key=c.lang+'/'+(c.sku||'basis')+'/'+c.num;
+  const l=await cardList(c);
+  const m=l&&l[c.num];
+  if(!m)return{err:'Kaart '+c.num+' staat niet in de openbare kaartlijst'+(c.sku?' (editie '+c.sku+')':'')};
+  if(cardmap[key]){meta[cardmap[key]]=m;return cardmap[key]}
+  status('Kaart opzoeken…','Kaart '+String(c.num).padStart(5,'0'));
+  const id=await searchTrack(m);
+  if(!id)return{err:'Kon dit nummer niet vinden op Spotify'};
+  cardmap[key]=id;ls.set('cardmap',cardmap);meta[id]=m;return id;
+}
 function resolve(c){
   if(c.direct)return c.direct;
   if(!sets)return{err:'Kaartendatabase niet geladen'};
@@ -372,8 +423,9 @@ async function onCode(txt){
   try{
     $('#vf').classList.add('hit');setTimeout(()=>$('#vf').classList.remove('hit'),500);
     try{navigator.vibrate&&navigator.vibrate(40)}catch(e){}
-    let id=resolve(c);
+    let id=sets||c.direct?resolve(c):null;
     if(id&&id.pick)id=await askEdition(id.pick,id.key,c);
+    if(!c.direct&&(!id||id.err))id=await viaList(c);
     if(!id){status('Geannuleerd','Scan opnieuw.');return}
     if(id.err){status(id.err,'Controleer de database in ⚙.',true);return}
     await play(id,c.direct?'Spotify-link':'Kaart '+String(c.num).padStart(5,'0'));
@@ -436,7 +488,8 @@ $('#sheet').addEventListener('click',e=>{if(e.target.id==='sheet')$('#sheet').cl
 $('#spoil').addEventListener('toggle',async()=>{
   if(!$('#spoil').open||!cur)return;
   const t=await trackInfo(cur.id);
-  $('#answer').textContent=t?`${t.name} — ${t.artists.map(a=>a.name).join(', ')} (Spotify: ${String(t.album.release_date||'').slice(0,4)}; de kaart is leidend)`:'Kon het antwoord niet ophalen.';
+  const m=meta[cur.id];
+  $('#answer').textContent=m?`${m.t} — ${m.a} (${m.y||'?'})`+(t?` · Spotify speelt: ${t.name} — ${t.artists.map(a=>a.name).join(', ')}`:''):t?`${t.name} — ${t.artists.map(a=>a.name).join(', ')} (Spotify: ${String(t.album.release_date||'').slice(0,4)}; de kaart is leidend)`:'Kon het antwoord niet ophalen.';
 });
 $('#manual').addEventListener('submit',e=>{e.preventDefault();lastCode='';onCode($('#code').value)});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&stream)navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{})});

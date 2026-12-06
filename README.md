@@ -31,7 +31,8 @@ Een kleine webapp voor aan tafel. Scan de QR-code van een kaart en het nummer st
 3. Tik op **Camera aan** en scan.
 
 ## Goed om te weten
-- **Kaartendatabase.** Die haalt de app op bij Jumbo. Werkt dat niet in jouw browser, open dan via ⚙ de link naar de database, bewaar het bestand en kies het in de app.
+- **Kaartendatabase.** Lukt het ophalen bij Jumbo niet, dan zoekt de app de kaart op in de openbare kaartlijsten van [SongSeeker](https://github.com/andygruber/songseeker-hitster-playlists) (MIT-licentie) en zoekt hij het nummer daarna op via Spotify. Voor het Nederlandse basisspel (kaarten 1–308) werkt dat zeker. Het originele nummer krijgt voorrang boven live-versies, remixes en covers.
+- **Jumbo-database handmatig laden.** De app probeert ook Jumbo's eigen database op te halen. Werkt dat niet in jouw browser, open dan via ⚙ de link naar de database, bewaar het bestand en kies het in de app.
 - **Edities.** Komt een kaartnummer in meerdere edities voor, dan vraagt de app één keer welke editie je hebt.
 - **Spoiler via Spotify.** Het vergrendelscherm of de Spotify-app laat de titel wél zien. Leg die telefoon dus omgekeerd neer, of speel af op een speaker.
 - **Volume aanzwellen.** Werkt niet op elk apparaat. iPhones staan vaak niet toe dat Spotify van buitenaf het volume regelt.
