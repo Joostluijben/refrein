@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#10201f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Refrein · scan en speel</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,600;9..40,800&family=Shrikhand&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a quiet tool on a party table: big targets, few words, nothing that spoils the song
+   IDEA: a jukebox's coin slot: the card goes in, the music comes out
+   PICTURE: the live camera viewfinder with a sunflower scan frame; below it a titleless progress groove
+   COLOUR and TYPE: dark teal ground (lights-down friendly), sunflower accent, coral for errors; Shrikhand logo + DM Sans
+   LAYOUT: one column, viewfinder first, transport controls under the thumb, settings in a sheet */
+:root{color-scheme:dark;--bg:#10201f;--bg2:#183130;--line:#2a4a48;--ink:#f3f1e8;--mut:#a9c0bc;--sun:#ffc53d;--coral:#ff6b5e;--ok:#5fd39a}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "DM Sans",system-ui,sans-serif}
+body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);min-height:100vh;overflow-x:clip}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;min-height:48px;padding:10px 16px;border-radius:16px;border:1px solid var(--line);background:var(--bg2);font-weight:600}
+button:disabled{opacity:.4;cursor:not-allowed}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.pri{background:var(--sun);border-color:var(--sun);color:#2a1a00;font-weight:800}
+a{color:var(--sun)}
+.wrap{max-width:520px;margin:0 auto;padding:12px 16px 40px;display:grid;gap:16px}
+header{display:flex;align-items:center;gap:10px}
+.logo{font-family:Shrikhand,Georgia,serif;font-size:28px;color:var(--sun);margin-right:auto;line-height:1}
+.dev{font-size:13px;color:var(--mut);max-width:45vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dev::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--mut);margin-right:6px}
+.dev.on::before{background:var(--ok)}
+.gear{width:48px;padding:0;font-size:20px}
+.vf{position:relative;aspect-ratio:1;border-radius:28px;overflow:hidden;background:#071110;border:1px solid var(--line)}
+.vf video{width:100%;height:100%;object-fit:cover;display:block}
+.vf .frame{position:absolute;inset:16%;border-radius:22px;box-shadow:0 0 0 999px #0007;border:3px solid var(--sun);transition:border-color .2s,transform .2s}
+.vf.hit .frame{border-color:var(--ok);transform:scale(1.04)}
+@media (prefers-reduced-motion:reduce){.vf .frame{transition:none}}
+.vf .cam{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;gap:10px;align-content:center}
+.status{text-align:center;display:grid;gap:4px}
+.status b{font-size:22px;line-height:1.2}
+.status span{color:var(--mut);font-size:15px}
+.status.err b{color:var(--coral)}
+.groove{height:10px;border-radius:9px;background:repeating-linear-gradient(90deg,#ffffff14 0 2px,#0000 2px 5px),#0005;overflow:hidden;position:relative}
+.groove i{position:absolute;inset:0 auto 0 0;background:var(--sun);border-radius:9px}
+.groove em{position:absolute;top:-3px;bottom:-3px;width:3px;background:var(--coral);border-radius:2px}
+.times{display:flex;justify-content:space-between;font-size:13px;color:var(--mut);font-variant-numeric:tabular-nums}
+.ctl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.ctl button{min-height:58px;font-size:17px}
+.ctl .big{font-size:24px}
+.ctl2{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.ctl2 button{font-size:14px;padding:8px}
+details{border:1px solid var(--line);border-radius:16px;padding:10px 14px;background:#0002}
+summary{cursor:pointer;color:var(--mut);font-size:14px;min-height:28px}
+.manual{display:flex;gap:8px;margin-top:8px}
+input[type=text],select{width:100%;min-height:48px;border-radius:14px;border:1px solid var(--line);background:#0003;padding:10px 12px;font-size:16px}
+.sheet{position:fixed;inset:0;background:#000a;display:none;align-items:flex-end;justify-content:center;z-index:9}
+.sheet.open{display:flex}
+.sheet .in{background:var(--bg);border:1px solid var(--line);border-radius:24px 24px 0 0;width:min(560px,100%);max-height:92vh;overflow:auto;padding:18px 18px calc(24px + env(safe-area-inset-bottom));display:grid;gap:16px}
+h2{font-family:Shrikhand,Georgia,serif;font-weight:400;font-size:26px;margin:0;line-height:1.1}
+h3{margin:0;font-size:16px}
+.sec{display:grid;gap:8px}
+.sm{font-size:14px;color:var(--mut)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.opt{display:flex;align-items:center;gap:10px;min-height:48px;padding:6px 12px;border:1px solid var(--line);border-radius:14px}
+.opt input{width:22px;height:22px;accent-color:var(--sun);flex:none}
+.opt span{flex:1}
+code{background:#0004;padding:2px 6px;border-radius:6px;overflow-wrap:anywhere;font-size:14px}
+ol{margin:0;padding-left:22px;display:grid;gap:6px}
+.pick{display:grid;gap:8px}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:14px;font-weight:600;font-size:15px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw;z-index:10}
+.toast.on{opacity:1}
+</style>
+</head>
+<body>
+<div class="wrap" id="app">
+  <header><span class="logo">Refrein</span><span class="dev" id="dev">geen speler</span><button class="gear" id="openSet" aria-label="Instellingen">⚙</button></header>
+
+  <section id="setup" hidden>
+    <h2>Eerst even koppelen</h2>
+    <p class="sm">Refrein scant de QR-code op je Hitster-kaarten en laat het nummer via jouw Spotify Premium afspelen, vanaf het refrein. Daarvoor heb je eenmalig een eigen (gratis) Spotify-ontwikkelaarsapp nodig.</p>
+    <ol class="sm">
+      <li>Ga naar <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">developer.spotify.com/dashboard</a> en log in met je Premium-account.</li>
+      <li>Kies <b>Create app</b>. Naam en omschrijving mag je zelf verzinnen.</li>
+      <li>Vul bij <b>Redirect URI</b> exact dit adres in: <code id="redir"></code> <button id="copyRedir" style="min-height:36px;padding:4px 10px">Kopieer</button></li>
+      <li>Vink <b>Web API</b> aan, sla op en kopieer de <b>Client ID</b>.</li>
+    </ol>
+    <div class="row" style="flex-wrap:nowrap"><input type="text" id="cid" placeholder="Plak hier je Client ID" autocomplete="off" spellcheck="false"><button class="pri" id="login">Inloggen</button></div>
+  </section>
+
+  <section id="main" hidden style="display:grid;gap:16px">
+    <div class="vf" id="vf"><video id="vid" playsinline muted></video><div class="frame"></div>
+      <div class="cam" id="camMsg"><button class="pri" id="camStart">Camera aan</button><span class="sm">Richt op de QR-code van een kaart.</span></div></div>
+    <div class="status" id="status"><b>Scan een kaart</b><span>De titel blijft geheim, de muziek begint bij het refrein.</span></div>
+    <div><div class="groove" id="groove"><i style="width:0"></i><em style="left:0;display:none"></em></div><div class="times"><span id="tNow">0:00</span><span id="tDur">0:00</span></div></div>
+    <div class="ctl"><button id="back10" aria-label="10 seconden terug">−10 s</button><button id="pp" class="pri big" aria-label="Pauze of verder">▶</button><button id="fwd10" aria-label="10 seconden vooruit">+10 s</button></div>
+    <div class="ctl2"><button id="toChorus">↺ Refrein</button><button id="toStart">⏮ Begin</button><button id="pin" title="Onthoud de huidige plek als refrein voor dit nummer">📌 Refrein is hier</button></div>
+    <details id="spoil"><summary>Antwoord tonen (spoiler)</summary><p id="answer" class="sm">Nog niets gescand.</p></details>
+    <details><summary>Code handmatig invoeren</summary><form class="manual" id="manual"><input type="text" id="code" placeholder="bijv. www.hitstergame.com/nl/00180" autocomplete="off"><button>Speel</button></form></details>
+  </section>
+</div>
+
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="setTitle"><div class="in">
+  <div class="row"><h2 id="setTitle" style="margin-right:auto">Instellingen</h2><button id="closeSet">Klaar</button></div>
+  <div class="sec"><h3>Afspelen op</h3><div class="pick" id="devices"><span class="sm">Laden…</span></div>
+    <button id="refreshDev">Apparaten verversen</button>
+    <span class="sm">Staat je speaker of telefoon er niet bij? Open daar de Spotify-app, speel even iets af en tik op verversen.</span></div>
+  <div class="sec"><h3>Start</h3>
+    <label class="opt"><input type="radio" name="mode" value="auto"><span>Bij het refrein (automatisch geschat)</span></label>
+    <label class="opt"><input type="radio" name="mode" value="begin"><span>Vanaf het begin</span></label>
+    <label class="opt"><input type="checkbox" id="fade"><span>Volume laten aanzwellen<br><small class="sm">Werkt alleen op apparaten waarvan Spotify het volume mag regelen.</small></span></label></div>
+  <div class="sec"><h3>Kaartendatabase</h3><span class="sm" id="dbInfo">–</span>
+    <div class="row"><button id="dbReload">Opnieuw laden</button><button id="edReset">Edities opnieuw kiezen</button></div>
+    <span class="sm">Lukt het laden niet? Open <a id="dbLink" target="_blank" rel="noopener">de database</a>, bewaar het bestand en kies het hier: <input type="file" id="dbFile" accept=".json,application/json"></span></div>
+  <div class="sec"><h3>Spotify</h3><span class="sm" id="acct">–</span>
+    <div class="row"><button id="pinReset">Opgeslagen refreinen wissen</button><button id="logout">Uitloggen</button></div></div>
+</div></div>
+
+<div class="sheet" id="edSheet" role="dialog" aria-modal="true" aria-labelledby="edTitle"><div class="in">
+  <h2 id="edTitle">Welke editie is dit?</h2>
+  <p class="sm">Deze kaart komt in meerdere edities voor. Kies welke je hebt; dat onthoud ik voor alle kaarten van dit type.</p>
+  <div class="pick" id="edList"></div>
+</div></div>
+
+<div class="toast" id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+<script>
+{
+const DB_URL='https://hitster.jumboplay.com/hitster-assets/gameset_database.json';
+const API='https://api.spotify.com/v1';
+const SCOPES='user-modify-playback-state user-read-playback-state';
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const ls={get(k,d){try{const v=localStorage.getItem('rf_'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('rf_'+k,JSON.stringify(v));return true}catch(e){return false}}};
+const cfg=Object.assign({cid:'',device:null,deviceName:'',mode:'auto',fade:true,prefs:{}},ls.get('cfg',{}));
+const saveCfg=()=>ls.set('cfg',cfg);
+const pins=ls.get('pins',{}),est=ls.get('est',{});
+let tok=ls.get('tok',null);
+const fmt=ms=>{const s=Math.max(0,Math.round(ms/1000));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+const redirectUri=()=>location.origin+location.pathname.replace(/index\.html$/,'');
+function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),2600)}
+function status(main,sub='',err=false){const s=$('#status');s.classList.toggle('err',err);s.innerHTML=`<b>${esc(main)}</b><span>${esc(sub)}</span>`}
+
+/* ---------- Spotify auth (PKCE) ---------- */
+const b64url=buf=>btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+async function login(){
+  const id=$('#cid').value.trim();if(!id){toast('Plak eerst je Client ID');return}
+  cfg.cid=id;saveCfg();
+  const v=b64url(crypto.getRandomValues(new Uint8Array(48)));ls.set('ver',v);
+  const ch=b64url(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v)));
+  location.href='https://accounts.spotify.com/authorize?'+new URLSearchParams({client_id:cfg.cid,response_type:'code',redirect_uri:redirectUri(),code_challenge_method:'S256',code_challenge:ch,scope:SCOPES});
+}
+function keepTok(j){tok={a:j.access_token,r:j.refresh_token||(tok&&tok.r),exp:Date.now()+(j.expires_in-60)*1000};ls.set('tok',tok)}
+async function tokenReq(params){
+  const r=await fetch('https://accounts.spotify.com/api/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(Object.assign({client_id:cfg.cid},params))});
+  const j=await r.json().catch(()=>({}));if(!r.ok||!j.access_token)throw new Error(j.error_description||j.error||'token');keepTok(j);
+}
+async function handleRedirect(){
+  const q=new URLSearchParams(location.search);
+  if(q.get('error'))toast('Spotify-login geannuleerd');
+  if(q.get('code')){try{await tokenReq({grant_type:'authorization_code',code:q.get('code'),redirect_uri:redirectUri(),code_verifier:ls.get('ver','')})}catch(e){toast('Inloggen mislukt: '+e.message)}}
+  if(q.has('code')||q.has('error'))history.replaceState(null,'',redirectUri());
+}
+async function access(){
+  if(!tok)return null;
+  if(Date.now()>tok.exp){try{await tokenReq({grant_type:'refresh_token',refresh_token:tok.r})}catch(e){tok=null;ls.set('tok',null);show();return null}}
+  return tok.a;
+}
+async function api(method,path,body){
+  for(let i=0;i<2;i++){
+    const a=await access();if(!a)return{status:401,json:null};
+    const r=await fetch(API+path,{method,headers:Object.assign({Authorization:'Bearer '+a},body?{'Content-Type':'application/json'}:{}),body:body?JSON.stringify(body):undefined});
+    if(r.status===401&&i===0){tok.exp=0;continue}
+    if(r.status===429&&i===0){await sleep((+r.headers.get('Retry-After')||1)*1000);continue}
+    const txt=await r.text();let json=null;try{json=txt?JSON.parse(txt):null}catch(e){}
+    return{status:r.status,json};
+  }
+  return{status:401,json:null};
+}
+const devq=(sep='?')=>cfg.device?sep+'device_id='+encodeURIComponent(cfg.device):'';
+
+/* ---------- card database ---------- */
+let sets=null;
+function indexDb(json){
+  const out=[];
+  (function walk(o,anc){
+    if(Array.isArray(o)){o.forEach(x=>walk(x,anc));return}
+    if(!o||typeof o!=='object')return;
+    if(Array.isArray(o.cards)&&o.cards.some(c=>c&&c.CardNumber!=null&&c.Spotify)){
+      const map={};
+      for(const c of o.cards){if(!c||!c.Spotify)continue;const n=parseInt(c.CardNumber,10);const id=String(c.Spotify).split('?')[0].split(/[:/]/).pop();if(n>=0&&/^[A-Za-z0-9]{22}$/.test(id))map[n]=id}
+      const meta=[];
+      for(const a of anc.concat([o]))for(const[k,v]of Object.entries(a))if(typeof v==='string'||typeof v==='number')meta.push(k+'='+v);
+      out.push({meta,map});return;
+    }
+    const nx=anc.concat([o]);
+    for(const v of Object.values(o))if(v&&typeof v==='object')walk(v,nx);
+  })(json,[]);
+  return out;
+}
+const setLabel=s=>{const pick=s.meta.filter(m=>/name|title|sku|lang|edition|country/i.test(m.split('=')[0])).map(m=>m.split('=').slice(1).join('='));return(pick.length?[...new Set(pick)].join(' · '):s.meta.slice(-3).join(' · '))+' ('+Object.keys(s.map).length+' kaarten)'};
+async function loadDb(force){
+  if(!force){const c=ls.get('db',null);if(c&&c.length){sets=c;dbInfo();return}}
+  $('#dbInfo').textContent='Database laden…';
+  try{const r=await fetch(DB_URL,{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);useDb(await r.json())}
+  catch(e){sets=sets||null;$('#dbInfo').textContent='Kon de database niet laden ('+e.message+'). Gebruik de bestandsknop hieronder.';if(!sets)status('Kaartendatabase ontbreekt','Open de instellingen (⚙) om hem te laden.',true)}
+}
+function useDb(json){const s=indexDb(json);if(!s.length){toast('Geen kaarten gevonden in dit bestand');return}sets=s;if(!ls.set('db',s))console.warn('db te groot voor opslag');dbInfo();toast('Database geladen: '+s.length+' edities')}
+function dbInfo(){$('#dbInfo').textContent=sets?`${sets.length} edities, ${sets.reduce((a,s)=>a+Object.keys(s.map).length,0)} kaarten.`:'Niet geladen.'}
+
+/* ---------- QR parsing & lookup ---------- */
+function parseCode(raw){
+  const t=raw.trim();
+  let m=t.match(/(?:open\.spotify\.com\/(?:intl-[a-z]+\/)?track\/|spotify:track:)([A-Za-z0-9]{22})/);if(m)return{direct:m[1]};
+  m=t.match(/hitstergame\.com\/([a-z]{2,8})\/(?:([a-z]{4}\d{4})\/)?(\d{1,6})/i);if(m)return{lang:m[1].toLowerCase(),sku:m[2]&&m[2].toLowerCase(),num:parseInt(m[3],10)};
+  m=t.match(/hitsternordics\.com\/resources\/songs\/(\d+)/i);if(m)return{lang:'nordics',sku:null,num:parseInt(m[1],10)};
+  return null;
+}
+let pendingPick=null;
+function resolve(c){
+  if(c.direct)return c.direct;
+  if(!sets)return{err:'Kaartendatabase niet geladen'};
+  let cand=sets.map((s,i)=>i).filter(i=>sets[i].map[c.num]);
+  if(!cand.length)return{err:'Kaart '+c.num+' niet gevonden in de database'};
+  const key=c.lang+'/'+(c.sku||'basis');
+  if(c.sku){const bySku=cand.filter(i=>sets[i].meta.some(m=>m.toLowerCase().split('=').slice(1).join('=')===c.sku));const loose=cand.filter(i=>sets[i].meta.join(' ').toLowerCase().includes(c.sku));cand=bySku.length?bySku:loose.length?loose:cand}
+  else{const byLang=cand.filter(i=>sets[i].meta.some(m=>{const[k,v='']=m.toLowerCase().split('=');return /lang|country|locale/.test(k)&&(v===c.lang||v.startsWith(c.lang+'-')||v.startsWith(c.lang+'_'))}));if(byLang.length)cand=byLang;const noSku=cand.filter(i=>!sets[i].meta.some(m=>/=[a-z]{4}\d{4}$/i.test(m)&&!/=aaaa0001$/i.test(m)));if(noSku.length)cand=noSku}
+  const pref=cfg.prefs[key];
+  if(cand.length===1)return sets[cand[0]].map[c.num];
+  const pi=sets.findIndex(s=>setLabel(s)===pref);
+  if(pi>=0&&cand.includes(pi))return sets[pi].map[c.num];
+  return{pick:cand,key};
+}
+function askEdition(cand,key,c){
+  return new Promise(res=>{
+    $('#edList').innerHTML=cand.map(i=>`<button data-i="${i}">${esc(setLabel(sets[i]))}</button>`).join('')+'<button data-i="-1">Annuleren</button>';
+    $('#edSheet').classList.add('open');
+    $('#edList').onclick=e=>{const b=e.target.closest('button');if(!b)return;$('#edSheet').classList.remove('open');const i=+b.dataset.i;if(i<0)return res(null);cfg.prefs[key]=setLabel(sets[i]);saveCfg();res(sets[i].map[c.num])};
+  });
+}
+
+/* ---------- chorus estimation ---------- */
+const norm=s=>s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\(.*?\)|\[.*?\]/g,'').replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();
+function chorusFromLrc(lrc){
+  const L=[];
+  for(const ln of String(lrc||'').split('\n')){const m=ln.match(/^\[(\d+):(\d+(?:\.\d+)?)\](.*)$/);if(m){const s=norm(m[3]);if(s.length>2)L.push({t:(+m[1]*60+ +m[2])*1000,s})}}
+  if(L.length<6)return null;
+  const cnt={};for(const x of L)cnt[x.s]=(cnt[x.s]||0)+1;
+  let best=null;
+  for(let i=0;i<L.length;){
+    if(cnt[L[i].s]<2){i++;continue}
+    let j=i,sc=0;while(j<L.length&&cnt[L[j].s]>=2){sc+=cnt[L[j].s];j++}
+    if(j-i>=2&&(!best||sc>best.sc))best={sc,i};
+    i=j;
+  }
+  let line;
+  if(best)line=L[best.i].s;
+  else{let mx=1;for(const[s,n]of Object.entries(cnt))if(n>mx){mx=n;line=s}if(!line)return null}
+  const first=L.find(x=>x.s===line);
+  return Math.max(0,first.t-500);
+}
+async function timed(url,ms){const c=new AbortController();const t=setTimeout(()=>c.abort(),ms);try{const r=await fetch(url,{signal:c.signal});return r.ok?await r.json():null}catch(e){return null}finally{clearTimeout(t)}}
+const info={};
+async function trackInfo(id){if(info[id])return info[id];const r=await api('GET','/tracks/'+id);if(r.status===200&&r.json)info[id]=r.json;return info[id]||null}
+async function chorusStart(id){
+  if(cfg.mode==='begin')return 0;
+  if(pins[id]!=null)return pins[id];
+  if(est[id]!=null)return est[id];
+  const t=await trackInfo(id);
+  const dur=t?t.duration_ms:200000;
+  let ms=null;
+  if(t){
+    const p={track_name:t.name,artist_name:t.artists[0].name,album_name:t.album.name,duration:Math.round(dur/1000)};
+    let j=await timed('https://lrclib.net/api/get?'+new URLSearchParams(p),2500);
+    ms=j&&chorusFromLrc(j.syncedLyrics);
+    if(ms==null){const s=await timed('https://lrclib.net/api/search?'+new URLSearchParams({track_name:t.name.replace(/ - .*$|\(.*?\)/g,'').trim(),artist_name:t.artists[0].name}),2500);
+      const hit=Array.isArray(s)&&s.find(x=>x.syncedLyrics&&Math.abs(x.duration*1000-dur)<8000);ms=hit?chorusFromLrc(hit.syncedLyrics):null}
+  }
+  if(ms==null||ms>dur-25000||ms<8000)ms=Math.min(Math.max(dur*0.33,30000),90000,Math.max(0,dur-40000));
+  est[id]=Math.round(ms);ls.set('est',est);return est[id];
+}
+
+/* ---------- playback ---------- */
+let cur=null,gen=0,state={playing:false,pos:0,dur:0,at:0},fadeTarget=null;
+async function devices(){const r=await api('GET','/me/player/devices');return(r.json&&r.json.devices)||[]}
+async function play(id,label){
+  const g=++gen;
+  cur={id,label,start:0};
+  $('#answer').textContent='Nog verborgen. Klap open om te laden…';$('#spoil').open=false;
+  status('Refrein zoeken…',label);
+  const start=await chorusStart(id);if(g!==gen)return;
+  cur.start=start;
+  let dev=null;
+  if(cfg.fade){const ds=await devices();dev=ds.find(d=>cfg.device?d.id===cfg.device:d.is_active)||null;}
+  const canFade=cfg.fade&&dev&&dev.supports_volume!==false&&dev.volume_percent!=null;
+  if(canFade){if(fadeTarget==null||dev.volume_percent>8)fadeTarget=dev.volume_percent||60;await api('PUT','/me/player/volume?volume_percent=4'+devq('&'))}
+  const r=await api('PUT','/me/player/play'+devq(),{uris:['spotify:track:'+id],position_ms:start});
+  if(g!==gen)return;
+  if(r.status===404){status('Geen Spotify-apparaat actief','Open Spotify op je telefoon of speaker en kies het in ⚙.',true);if(canFade)api('PUT','/me/player/volume?volume_percent='+fadeTarget+devq('&'));return}
+  if(r.status===403){status('Spotify weigert het afspelen',(r.json&&r.json.error&&r.json.error.message)||'Premium nodig?',true);return}
+  if(r.status>=300){status('Afspelen mislukt','Code '+r.status,true);return}
+  status('Speelt af',label+(cfg.mode==='begin'?' · vanaf het begin':pins[id]!=null?' · jouw refreinplek':' · geschat refrein'));
+  state={playing:true,pos:start,dur:(info[id]&&info[id].duration_ms)||state.dur,at:Date.now()};paint();
+  if(canFade){for(let s=1;s<=6;s++){await sleep(450);if(g!==gen)return;await api('PUT','/me/player/volume?volume_percent='+Math.round(4+(fadeTarget-4)*s/6)+devq('&'))}fadeTarget=null}
+  setTimeout(poll,1500);
+}
+async function poll(){
+  const r=await api('GET','/me/player');
+  if(r.status===200&&r.json){const j=r.json;state={playing:j.is_playing,pos:j.progress_ms||0,dur:j.item?j.item.duration_ms:state.dur,at:Date.now()};
+    if(j.device){$('#dev').textContent=j.device.name;$('#dev').classList.add('on')}paint()}
+}
+function paint(){
+  const pos=state.playing?state.pos+(Date.now()-state.at):state.pos;
+  const d=state.dur||1;
+  $('#groove i').style.width=Math.min(100,pos/d*100)+'%';
+  const em=$('#groove em');if(cur&&state.dur){em.style.display='block';em.style.left=(cur.start/d*100)+'%'}else em.style.display='none';
+  $('#tNow').textContent=fmt(pos);$('#tDur').textContent=fmt(state.dur);
+  $('#pp').textContent=state.playing?'❚❚':'▶';
+}
+setInterval(()=>{if(state.playing)paint()},500);
+setInterval(()=>{if(cur&&!document.hidden)poll()},5000);
+const nowPos=()=>state.playing?state.pos+(Date.now()-state.at):state.pos;
+async function seek(ms){ms=Math.max(0,Math.min(ms,(state.dur||1e9)-1000));await api('PUT','/me/player/seek?position_ms='+Math.round(ms)+devq('&'));state.pos=ms;state.at=Date.now();paint()}
+
+/* ---------- scanning ---------- */
+let stream=null,detector=null,lastCode='',lastAt=0,busy=false;
+const cv=document.createElement('canvas'),cx=cv.getContext('2d',{willReadFrequently:true});
+async function camStart(){
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1280},height:{ideal:1280}},audio:false});
+    const v=$('#vid');v.srcObject=stream;await v.play();$('#camMsg').hidden=true;
+    if('BarcodeDetector' in window){try{if((await BarcodeDetector.getSupportedFormats()).includes('qr_code'))detector=new BarcodeDetector({formats:['qr_code']})}catch(e){}}
+    try{await navigator.wakeLock.request('screen')}catch(e){}
+    tick();
+  }catch(e){$('#camMsg').innerHTML='<b>Geen camera</b><span class="sm">Geef de browser toegang tot de camera, of voer de code handmatig in.</span><button class="pri" id="camStart">Opnieuw</button>'}
+}
+async function tick(){
+  const v=$('#vid');
+  if(v.readyState>=2&&!document.hidden){
+    let txt=null;
+    try{
+      if(detector){const r=await detector.detect(v);txt=r[0]&&r[0].rawValue}
+      else if(window.jsQR){const s=Math.min(1,640/Math.max(v.videoWidth,v.videoHeight));cv.width=v.videoWidth*s|0;cv.height=v.videoHeight*s|0;cx.drawImage(v,0,0,cv.width,cv.height);const r=jsQR(cx.getImageData(0,0,cv.width,cv.height).data,cv.width,cv.height,{inversionAttempts:'dontInvert'});txt=r&&r.data}
+    }catch(e){}
+    if(txt)onCode(txt);
+  }
+  setTimeout(tick,180);
+}
+async function onCode(txt){
+  const now=Date.now();
+  if(txt===lastCode&&now-lastAt<6000){lastAt=now;return}
+  if(busy)return;
+  lastCode=txt;lastAt=now;
+  const c=parseCode(txt);
+  if(!c){status('Onbekende QR-code','Dit lijkt geen muziekkaart.',true);return}
+  busy=true;
+  try{
+    $('#vf').classList.add('hit');setTimeout(()=>$('#vf').classList.remove('hit'),500);
+    try{navigator.vibrate&&navigator.vibrate(40)}catch(e){}
+    let id=resolve(c);
+    if(id&&id.pick)id=await askEdition(id.pick,id.key,c);
+    if(!id){status('Geannuleerd','Scan opnieuw.');return}
+    if(id.err){status(id.err,'Controleer de database in ⚙.',true);return}
+    await play(id,c.direct?'Spotify-link':'Kaart '+String(c.num).padStart(5,'0'));
+  }finally{busy=false}
+}
+
+/* ---------- settings ---------- */
+async function renderDevices(){
+  $('#devices').innerHTML='<span class="sm">Laden…</span>';
+  const ds=await devices();
+  if(!ds.length){$('#devices').innerHTML='<span class="sm">Geen apparaten gevonden.</span>';return}
+  $('#devices').innerHTML=ds.map(d=>`<label class="opt"><input type="radio" name="dev" value="${esc(d.id)}" ${d.id===cfg.device||(!cfg.device&&d.is_active)?'checked':''}><span>${esc(d.name)} <small class="sm">${esc(d.type)}${d.is_active?' · actief':''}${d.supports_volume===false?' · geen volumeregeling':''}</small></span></label>`).join('');
+}
+async function openSettings(){
+  $('#sheet').classList.add('open');
+  document.querySelector(`input[name=mode][value=${cfg.mode}]`).checked=true;$('#fade').checked=cfg.fade;
+  $('#dbLink').href=DB_URL;dbInfo();
+  const me=await api('GET','/me');$('#acct').textContent=me.json&&me.json.display_name?'Ingelogd als '+me.json.display_name+(me.json.product?' ('+me.json.product+')':''):'Ingelogd.';
+  renderDevices();
+}
+function show(){
+  const ok=!!(cfg.cid&&tok);
+  $('#setup').hidden=ok;$('#main').hidden=!ok;$('#main').style.display=ok?'grid':'none';$('#openSet').hidden=!ok;
+  $('#redir').textContent=redirectUri();$('#cid').value=cfg.cid;
+  $('#dev').textContent=cfg.deviceName||'geen speler gekozen';
+}
+
+/* ---------- events ---------- */
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('button');if(!b)return;
+  switch(b.id){
+    case 'login':login();break;
+    case 'copyRedir':try{await navigator.clipboard.writeText(redirectUri());toast('Gekopieerd')}catch(x){toast('Kopiëren lukte niet, selecteer het adres')}break;
+    case 'camStart':camStart();break;
+    case 'openSet':openSettings();break;
+    case 'closeSet':$('#sheet').classList.remove('open');break;
+    case 'refreshDev':renderDevices();break;
+    case 'dbReload':loadDb(true);break;
+    case 'edReset':cfg.prefs={};saveCfg();toast('Bij de volgende kaart vraag ik de editie opnieuw');break;
+    case 'pinReset':for(const k in pins)delete pins[k];ls.set('pins',pins);toast('Opgeslagen refreinen gewist');break;
+    case 'logout':tok=null;ls.set('tok',null);$('#sheet').classList.remove('open');show();break;
+    case 'pp':if(!cur)return toast('Scan eerst een kaart');if(state.playing){await api('PUT','/me/player/pause'+devq());state.pos=nowPos();state.playing=false}else{await api('PUT','/me/player/play'+devq());state.playing=true;state.at=Date.now()}paint();break;
+    case 'back10':if(cur)seek(nowPos()-10000);break;
+    case 'fwd10':if(cur)seek(nowPos()+10000);break;
+    case 'toChorus':if(cur)seek(cur.start);break;
+    case 'toStart':if(cur)seek(0);break;
+    case 'pin':if(!cur)return toast('Scan eerst een kaart');{const p=Math.max(0,nowPos()-1000);pins[cur.id]=p;cur.start=p;ls.set('pins',pins);paint();toast('Onthouden: refrein op '+fmt(p))}break;
+  }
+});
+$('#sheet').addEventListener('change',e=>{
+  const t=e.target;
+  if(t.name==='mode')cfg.mode=t.value;
+  if(t.id==='fade')cfg.fade=t.checked;
+  if(t.name==='dev'){cfg.device=t.value;cfg.deviceName=t.closest('label').querySelector('span').firstChild.textContent.trim();$('#dev').textContent=cfg.deviceName;
+    api('PUT','/me/player',{device_ids:[t.value],play:false})}
+  if(t.id==='dbFile'&&t.files[0])t.files[0].text().then(x=>{try{useDb(JSON.parse(x))}catch(err){toast('Dit is geen geldig JSON-bestand')}});
+  saveCfg();
+});
+$('#sheet').addEventListener('click',e=>{if(e.target.id==='sheet')$('#sheet').classList.remove('open')});
+$('#spoil').addEventListener('toggle',async()=>{
+  if(!$('#spoil').open||!cur)return;
+  const t=await trackInfo(cur.id);
+  $('#answer').textContent=t?`${t.name} — ${t.artists.map(a=>a.name).join(', ')} (Spotify: ${String(t.album.release_date||'').slice(0,4)}; de kaart is leidend)`:'Kon het antwoord niet ophalen.';
+});
+$('#manual').addEventListener('submit',e=>{e.preventDefault();lastCode='';onCode($('#code').value)});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&stream)navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{})});
+window.__refrein={parseCode,chorusFromLrc,indexDb,onCode};
+
+(async()=>{await handleRedirect();show();if(cfg.cid&&tok){loadDb(false)}})();
+}
+</script>
+</body>
+</html>
