@@ -376,8 +376,22 @@ async function play(id,label){
   if(r.status>=300){status('Afspelen mislukt','Code '+r.status,true);return}
   status('Speelt af',label+(cfg.mode==='begin'?' · vanaf het begin':pins[id]!=null?' · jouw refreinplek':' · geschat refrein'));
   state={playing:true,pos:start,dur:(info[id]&&info[id].duration_ms)||state.dur,at:Date.now()};paint();
+  if(start>0)ensureSeek(g,id,start);
   if(canFade){for(let s=1;s<=6;s++){await sleep(450);if(g!==gen)return;await api('PUT','/me/player/volume?volume_percent='+Math.round(4+(fadeTarget-4)*s/6)+devq('&'))}fadeTarget=null}
   setTimeout(poll,1500);
+}
+/* some devices (e.g. Spotify on iPhone) ignore position_ms: jump there ourselves and verify */
+async function ensureSeek(g,id,start){
+  await api('PUT','/me/player/seek?position_ms='+start+devq('&'));
+  for(let i=0;i<10;i++){
+    await sleep(500);if(g!==gen)return;
+    const r=await api('GET','/me/player');const j=r.json;
+    if(!j||!j.item)continue;
+    const same=j.item.id===id||(j.item.linked_from&&j.item.linked_from.id===id);
+    if(!same&&i<6)continue;
+    if(Math.abs((j.progress_ms||0)-start)>4000&&(j.progress_ms||0)<start){await api('PUT','/me/player/seek?position_ms='+start+devq('&'));continue}
+    state={playing:j.is_playing,pos:j.progress_ms||start,dur:j.item.duration_ms||state.dur,at:Date.now()};paint();return;
+  }
 }
 async function poll(){
   const r=await api('GET','/me/player');
